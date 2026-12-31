@@ -1,0 +1,1 @@
+首个版本：选择式极速同步、原生 Cloudflare mTLS（.p12 与 KeyChain）、智能预缓存、离线模式、随机/循环与 Android Auto 支持。

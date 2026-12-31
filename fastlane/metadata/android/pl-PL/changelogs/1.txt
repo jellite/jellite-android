@@ -1,0 +1,1 @@
+Pierwsze wydanie: szybka selektywna synchronizacja playlist, natywny mTLS (.p12 i KeyChain), inteligentny cache, tryb offline, losowo/zapętlenie i Android Auto.

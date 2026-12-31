@@ -1,0 +1,1 @@
+mTLS・オフラインキャッシュ・Android Auto対応の高速Jellite/Jellyfin音楽プレーヤー。

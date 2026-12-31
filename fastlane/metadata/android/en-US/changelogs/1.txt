@@ -1,0 +1,1 @@
+Initial release: selective fast playlist sync, native Cloudflare mTLS (.p12 & KeyChain), smart offline cache, offline mode, shuffle/repeat modes, and Android Auto.

@@ -1,0 +1,1 @@
+Fast Jellite & Jellyfin music player with mTLS, offline cache & Android Auto.

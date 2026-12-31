@@ -1,0 +1,1 @@
+Erstveröffentlichung: selektiver Playlist-Sync, natives Cloudflare mTLS (.p12 & KeyChain), intelligenter Cache, Offline-Modus, Zufall/Wiederholen und Android Auto.

@@ -1,0 +1,1 @@
+مشغّل Jellite وJellyfin سريع مع mTLS وذاكرة دون إنترنت وAndroid Auto.

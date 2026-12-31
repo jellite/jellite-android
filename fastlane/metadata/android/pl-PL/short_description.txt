@@ -1,0 +1,1 @@
+Szybki odtwarzacz Jellite i Jellyfin z mTLS, trybem offline i Android Auto.

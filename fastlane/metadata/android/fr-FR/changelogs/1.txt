@@ -1,0 +1,1 @@
+Première version : sync sélective rapide, mTLS natif (.p12 et KeyChain), cache intelligent, mode hors ligne, aléatoire/répétition et Android Auto.

@@ -1,0 +1,9 @@
+Jellite est un lecteur audio natif et rapide pour vos serveurs Jellite et Jellyfin, conçu avec Kotlin, Jetpack Compose et Media3.
+
+Points forts :
+• Synchronisation sélective rapide — chargez instantanément la liste des playlists, choisissez lesquelles et dans quel ordre, et écoutez dès le premier lot pendant que la file grandit en direct.
+• Cloudflare mTLS natif — certificats clients .p12/.pfx chiffrés localement avec Android Keystore AES-256-GCM ou depuis le KeyChain Android.
+• Android Auto — parcourez vos playlists synchronisées, récents et cache hors ligne depuis la voiture avec lecture aléatoire et répétition synchronisées.
+• Cache prédictif et mode hors ligne — préchargez 0, +1, +3, +5 ou tous les titres suivants (option Wi-Fi uniquement), détection de perte de connexion et suppression du cache par playlist.
+• Recherche hors ligne instantanée — index local Room + FTS4 sur titres, artistes et albums.
+• Respect de la vie privée — connexion uniquement à vos serveurs. Sans publicité ni suivi.

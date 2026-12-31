@@ -1,0 +1,15 @@
+.gradle
+.kotlin
+.idea
+build/
+app/build/
+local.properties
+keystore.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+fastlane/play-store-credentials.json
+fastlane/report.xml
+fastlane/screenshots_preview.html
+.DS_Store

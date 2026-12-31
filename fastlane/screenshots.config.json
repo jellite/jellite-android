@@ -1,0 +1,75 @@
+{
+  "appName": "Jellite",
+  "packageName": "com.mobulum.jellite",
+  "theme": "musica",
+  "fallbackLocale": "en-US",
+  "locales": ["en-US", "pl-PL", "de-DE", "es-ES", "fr-FR", "ja-JP", "zh-CN", "hi-IN", "ar"],
+  "deviceTypes": ["phoneScreenshots", "tenInchScreenshots"],
+  "featureGraphic": {
+    "enabled": true,
+    "iconPath": "fastlane/metadata/android/en-US/images/icon.png",
+    "previewSourcePattern": "02_now_playing",
+    "pills": ["Android Auto", "Cloudflare mTLS", "Offline Cache", "Jellyfin"],
+    "copy": {
+      "en-US": { "tagline": "Fast Jellite & Jellyfin player with mTLS & Android Auto" },
+      "pl-PL": { "tagline": "Szybki odtwarzacz Jellite i Jellyfin z mTLS i Android Auto" },
+      "de-DE": { "tagline": "Schneller Jellite- & Jellyfin-Player mit mTLS & Android Auto" },
+      "es-ES": { "tagline": "Reproductor Jellite y Jellyfin con mTLS y Android Auto" },
+      "fr-FR": { "tagline": "Lecteur Jellite & Jellyfin avec mTLS et Android Auto" },
+      "ja-JP": { "tagline": "mTLS・Android Auto対応の高速Jelliteプレーヤー" },
+      "zh-CN": { "tagline": "支持 mTLS 与 Android Auto 的极速 Jellite 播放器" },
+      "hi-IN": { "tagline": "mTLS और Android Auto के साथ तेज़ Jellite प्लेयर" },
+      "ar": { "tagline": "مشغّل Jellite وJellyfin سريع مع mTLS وAndroid Auto" }
+    }
+  },
+  "slides": [
+    {
+      "output": "01_library.png",
+      "sourcePattern": "01_library",
+      "accent": "#38BDF8",
+      "copy": {
+        "en-US": { "pill": "Selective Fast Sync", "top": "Pick playlists,", "accent": "play instantly", "subtitle": "Ordered sync with live-growing queues" },
+        "pl-PL": { "pill": "Szybka synchronizacja", "top": "Wybierz playlisty", "accent": "i graj od razu", "subtitle": "Kolejność pobierania i rosnąca kolejka" },
+        "de-DE": { "pill": "Selektiver Fast-Sync", "top": "Playlists wählen", "accent": "und sofort hören", "subtitle": "Geordneter Sync mit wachsender Warteschlange" },
+        "es-ES": { "pill": "Sincronización selectiva", "top": "Elige playlists", "accent": "y escucha al instante", "subtitle": "Orden personalizado y cola en vivo" },
+        "fr-FR": { "pill": "Sync rapide sélective", "top": "Choisissez vos", "accent": "playlists et lisez", "subtitle": "Ordre personnalisé et file évolutive" },
+        "ja-JP": { "pill": "選択式・高速同期", "top": "プレイリストを選び", "accent": "すぐ再生開始", "subtitle": "同期順指定とリアルタイム追加キュー" },
+        "zh-CN": { "pill": "选择式极速同步", "top": "按需选择歌单", "accent": "即刻开始播放", "subtitle": "自定义顺序与动态增长播放队列" },
+        "hi-IN": { "pill": "चयनात्मक तेज़ सिंक", "top": "प्लेलिस्ट चुनें", "accent": "तुरंत चलाएं", "subtitle": "क्रमबद्ध सिंक और लाइव बढ़ती कतार" },
+        "ar": { "pill": "مزامنة انتقائية سريعة", "top": "اختر قوائمك", "accent": "واستمع فورًا", "subtitle": "ترتيب مخصص وقائمة انتظار متجددة" }
+      }
+    },
+    {
+      "output": "02_now_playing.png",
+      "sourcePattern": "02_now_playing",
+      "accent": "#A78BFA",
+      "copy": {
+        "en-US": { "pill": "Media3 & Android Auto", "top": "Crisp playback", "accent": "on road & home", "subtitle": "Shuffle, repeat modes & smart offline cache" },
+        "pl-PL": { "pill": "Media3 i Android Auto", "top": "Płynne słuchanie", "accent": "w aucie i w domu", "subtitle": "Losowo, zapętlenie i inteligentny cache" },
+        "de-DE": { "pill": "Media3 & Android Auto", "top": "Klarer Klang", "accent": "im Auto & daheim", "subtitle": "Zufall, Wiederholen & Offline-Cache" },
+        "es-ES": { "pill": "Media3 y Android Auto", "top": "Reproducción fluida", "accent": "en ruta y en casa", "subtitle": "Aleatorio, repetición y caché offline" },
+        "fr-FR": { "pill": "Media3 & Android Auto", "top": "Lecture fluide", "accent": "en route & chez soi", "subtitle": "Aléatoire, répétition et cache hors ligne" },
+        "ja-JP": { "pill": "Media3・Android Auto", "top": "車内でも自宅でも", "accent": "快適な再生体験", "subtitle": "シャッフル・リピート・先読みキャッシュ" },
+        "zh-CN": { "pill": "Media3 与 Android Auto", "top": "车内居家", "accent": "畅享无损听歌", "subtitle": "随机、循环模式与智能离线缓存" },
+        "hi-IN": { "pill": "Media3 व Android Auto", "top": "सफ़र और घर में", "accent": "साफ़ प्लेबैक", "subtitle": "शफ़ल, दोहराएं और स्मार्ट ऑफ़लाइन कैश" },
+        "ar": { "pill": "Media3 وAndroid Auto", "top": "تشغيل سلس", "accent": "في الطريق والمنزل", "subtitle": "عشوائي وتكرار وذاكرة ذكية دون إنترنت" }
+      }
+    },
+    {
+      "output": "03_servers.png",
+      "sourcePattern": "03_servers",
+      "accent": "#22D3EE",
+      "copy": {
+        "en-US": { "pill": "Cloudflare mTLS · Offline", "top": "Your server,", "accent": "your certificates", "subtitle": "AES-256-GCM .p12 storage & offline mode" },
+        "pl-PL": { "pill": "Cloudflare mTLS · Offline", "top": "Twój serwer,", "accent": "Twoje certyfikaty", "subtitle": "Szyfrowane .p12 i pełny tryb offline" },
+        "de-DE": { "pill": "Cloudflare mTLS · Offline", "top": "Dein Server,", "accent": "deine Zertifikate", "subtitle": "Verschlüsselte .p12-Dateien & Offline-Modus" },
+        "es-ES": { "pill": "Cloudflare mTLS · Offline", "top": "Tu servidor,", "accent": "tus certificados", "subtitle": "Archivos .p12 cifrados y modo offline" },
+        "fr-FR": { "pill": "Cloudflare mTLS · Offline", "top": "Votre serveur,", "accent": "vos certificats", "subtitle": "Fichiers .p12 chiffrés & mode hors ligne" },
+        "ja-JP": { "pill": "Cloudflare mTLS・オフライン", "top": "自分のサーバー", "accent": "安全に接続", "subtitle": "暗号化 .p12 証明書とオフラインモード" },
+        "zh-CN": { "pill": "Cloudflare mTLS · 离线", "top": "你的服务器", "accent": "安全证书直连", "subtitle": "AES-256-GCM 加密 .p12 与离线模式" },
+        "hi-IN": { "pill": "Cloudflare mTLS · ऑफ़लाइन", "top": "आपका सर्वर,", "accent": "आपके प्रमाणपत्र", "subtitle": "एन्क्रिप्टेड .p12 और ऑफ़लाइन मोड" },
+        "ar": { "pill": "Cloudflare mTLS · دون إنترنت", "top": "خادمك الخاص", "accent": "بشهاداتك الآمنة", "subtitle": "تشفير .p12 ووضع كامل دون إنترنت" }
+      }
+    }
+  ]
+}

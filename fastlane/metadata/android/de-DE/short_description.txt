@@ -1,0 +1,1 @@
+Schneller Jellite- & Jellyfin-Player mit mTLS, Offline-Cache & Android Auto.

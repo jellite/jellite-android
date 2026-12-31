@@ -1,0 +1,10 @@
+Jellite is a fast, native music player for your Jellite and Jellyfin servers, built with Kotlin, Jetpack Compose, and Media3.
+
+Key features:
+• Selective, fast playlist sync — load your playlist catalog immediately, choose which playlists to sync and in what order, and start playing after the very first batch of tracks while the queue keeps growing live.
+• Native Cloudflare mTLS — import PKCS#12 (.p12/.pfx) client certificates encrypted on-device with Android Keystore AES-256-GCM, or use certificates stored in Android KeyChain.
+• Android Auto support — browse synced playlists, recently played tracks, and offline cache right from your car display, with synchronized Next/Previous, shuffle, and repeat controls.
+• Smart lookahead cache & offline mode — buffer 0, +1, +3, +5, or all upcoming tracks (optionally Wi-Fi only), switch to offline mode manually or automatically when internet drops, and clear cache globally or per playlist.
+• Instant offline search — fast local Room + FTS4 index across titles, artists, and albums.
+• Media-safe playlists — non-audio video files are clearly flagged and skipped from playback queues and Android Auto.
+• Privacy first — connects only to the servers you configure. No ads, no analytics, no telemetry.

@@ -1,0 +1,106 @@
+package com.mobulum.jellite.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.media3.common.MediaItem
+import com.mobulum.jellite.AppContainer
+import com.mobulum.jellite.R
+import com.mobulum.jellite.data.db.ServerProfileEntity
+import com.mobulum.jellite.data.db.TrackEntity
+import com.mobulum.jellite.playback.BrowseTreeMapper
+
+@Composable
+fun SearchScreen(
+    container: AppContainer,
+    activeServer: ServerProfileEntity?,
+    offlineMode: Boolean = false,
+    onPlayQueue: (List<MediaItem>, Int, Boolean?) -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<TrackEntity>>(emptyList()) }
+    val cachedKeys = remember(offlineMode, results.size) { container.audioCacheManager.listCachedKeys() }
+    val playableResults = remember(results, offlineMode, cachedKeys) {
+        val server = activeServer
+        results.filter {
+            it.isAudio && (!offlineMode || (server != null && cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, it.id))))
+        }
+    }
+
+    LaunchedEffect(query, activeServer?.id) {
+        val server = activeServer ?: run {
+            results = emptyList()
+            return@LaunchedEffect
+        }
+        val fts = BrowseTreeMapper.sanitizeFtsQuery(query)
+        results = if (fts.isBlank()) {
+            emptyList()
+        } else {
+            container.database.dao().searchTracksFts(server.id, fts, 100)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.tab_search), style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+        )
+
+        if (results.isEmpty() && query.isNotBlank()) {
+            Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.bodyMedium)
+        }
+
+        val server = activeServer
+        if (server != null) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(results, key = { _, t -> "${t.serverId}:${t.id}" }) { _, track ->
+                    val isCached = cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, track.id))
+                    TrackRow(
+                        track = track,
+                        isCached = isCached,
+                        offlineMode = offlineMode,
+                        onNonAudioClick = { onShowMessage(context.getString(R.string.error_not_audio_file)) },
+                        onUnavailableOfflineClick = { onShowMessage(context.getString(R.string.error_offline_track_not_cached)) },
+                    ) {
+                        val playableIdx = playableResults.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+                        val items = playableResults.map { BrowseTreeMapper.trackItem(server.baseUrl, it) }
+                        onPlayQueue(items, playableIdx, null)
+                    }
+                }
+            }
+        }
+    }
+}

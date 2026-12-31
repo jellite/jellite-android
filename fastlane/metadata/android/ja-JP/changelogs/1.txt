@@ -1,0 +1,1 @@
+初回リリース：選択式高速同期、ネイティブCloudflare mTLS（.p12 / KeyChain）、スマートキャッシュ、オフラインモード、シャッフル/リピート、Android Auto対応。
