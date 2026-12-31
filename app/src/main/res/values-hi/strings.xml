@@ -77,4 +77,5 @@
     <string name="cache_clear">कैश साफ़ करें</string>
     <string name="cache_clear_library">लाइब्रेरी कैश साफ़ करें</string>
     <string name="cache_library_cleared">लाइब्रेरी कैश साफ़ हुआ</string>
+    <string name="action_rate_app">Google Play पर रेट करें</string>
 </resources>

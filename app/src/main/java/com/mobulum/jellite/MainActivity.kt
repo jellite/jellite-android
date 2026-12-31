@@ -81,6 +81,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as JelliteApp).container
+        container.reviewManager.recordAppLaunch()
         setContent {
             JelliteTheme {
                 JelliteRoot(container)
@@ -202,6 +203,7 @@ private fun JelliteRoot(container: AppContainer) {
         val token = SessionToken(context, ComponentName(context, JelliteMediaLibraryService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         var listener: Player.Listener? = null
+        var lastCountedMediaId: String? = null
         future.addListener(
             {
                 val mc = future.get()
@@ -212,11 +214,21 @@ private fun JelliteRoot(container: AppContainer) {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         currentItem = mediaItem
                         playbackVersion++
+                        val mediaId = mediaItem?.mediaId
+                        if (mc.isPlaying && mediaId != null && mediaId != lastCountedMediaId) {
+                            lastCountedMediaId = mediaId
+                            container.reviewManager.recordTrackPlayed()
+                        }
                     }
 
                     override fun onIsPlayingChanged(playing: Boolean) {
                         isPlaying = playing
                         playbackVersion++
+                        val mediaId = mc.currentMediaItem?.mediaId
+                        if (playing && mediaId != null && mediaId != lastCountedMediaId) {
+                            lastCountedMediaId = mediaId
+                            container.reviewManager.recordTrackPlayed()
+                        }
                     }
 
                     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -235,6 +247,18 @@ private fun JelliteRoot(container: AppContainer) {
             listener?.let { controller?.removeListener(it) }
             MediaController.releaseFuture(future)
             controller = null
+        }
+    }
+
+    LaunchedEffect(activeServer?.id, currentItem?.mediaId, isPlaying, showNowPlaying, showOfflinePrompt) {
+        if (activeServer != null && currentItem != null && !showNowPlaying && !showOfflinePrompt) {
+            (context as? android.app.Activity)?.let {
+                container.reviewManager.maybeRequestReview(
+                    activity = it,
+                    hasActiveServer = true,
+                    hasBlockingOverlay = false,
+                )
+            }
         }
     }
 

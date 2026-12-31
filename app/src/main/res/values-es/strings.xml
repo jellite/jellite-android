@@ -77,4 +77,5 @@
     <string name="cache_clear">Vaciar caché</string>
     <string name="cache_clear_library">Vaciar caché de biblioteca</string>
     <string name="cache_library_cleared">Caché de biblioteca vaciada</string>
+    <string name="action_rate_app">Valorar en Google Play</string>
 </resources>

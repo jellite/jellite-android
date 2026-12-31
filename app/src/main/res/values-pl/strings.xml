@@ -77,4 +77,5 @@
     <string name="cache_clear">Wyczyść cache</string>
     <string name="cache_clear_library">Wyczyść cache biblioteki</string>
     <string name="cache_library_cleared">Cache biblioteki wyczyszczony</string>
+    <string name="action_rate_app">Oceń w Google Play</string>
 </resources>

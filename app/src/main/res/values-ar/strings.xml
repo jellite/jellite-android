@@ -77,4 +77,5 @@
     <string name="cache_clear">مسح الذاكرة</string>
     <string name="cache_clear_library">مسح ذاكرة المكتبة</string>
     <string name="cache_library_cleared">تم مسح ذاكرة المكتبة</string>
+    <string name="action_rate_app">قيّم التطبيق على Google Play</string>
 </resources>

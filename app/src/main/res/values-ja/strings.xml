@@ -77,4 +77,5 @@
     <string name="cache_clear">キャッシュ消去</string>
     <string name="cache_clear_library">ライブラリキャッシュを消去</string>
     <string name="cache_library_cleared">ライブラリキャッシュを消去しました</string>
+    <string name="action_rate_app">Google Playで評価する</string>
 </resources>

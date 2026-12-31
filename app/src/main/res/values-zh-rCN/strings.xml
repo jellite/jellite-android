@@ -77,4 +77,5 @@
     <string name="cache_clear">清空缓存</string>
     <string name="cache_clear_library">清除媒体库缓存</string>
     <string name="cache_library_cleared">媒体库缓存已清除</string>
+    <string name="action_rate_app">在 Google Play 上评分</string>
 </resources>
