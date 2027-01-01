@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.atomic.AtomicLong
@@ -40,7 +41,7 @@ class LibrarySyncManager(
     private val context: Context,
     private val dao: JelliteDao,
     private val certStore: ClientCertStore,
-    private val deviceId: String,
+    private val deviceIdProvider: suspend () -> String,
     private val scope: CoroutineScope,
 ) {
     private val _syncState = MutableStateFlow<SyncState>(SyncState.Idle)
@@ -130,7 +131,7 @@ class LibrarySyncManager(
     suspend fun clearAllLibraryCache() {
         cancelSync()
         dao.clearAllLibraryCache()
-        _libraryCacheVersion.value += 1L
+        _libraryCacheVersion.update { it + 1L }
     }
 
     fun resolveMtlsConfig(server: ServerProfileEntity): MtlsConfig =
@@ -146,13 +147,27 @@ class LibrarySyncManager(
             }
         }
 
-    fun buildClientForServer(server: ServerProfileEntity): OkHttpClient =
-        MtlsSocketFactory.buildOkHttpClient(
+    suspend fun buildClientForServer(server: ServerProfileEntity): OkHttpClient {
+        val rawToken = server.accessToken
+        val decryptedToken = certStore.decryptToken(rawToken)
+        if (rawToken.isNotBlank() && !certStore.isEncryptedToken(rawToken)) {
+            try {
+                val encrypted = certStore.encryptToken(rawToken)
+                if (certStore.isEncryptedToken(encrypted)) {
+                    dao.updateServerAccessToken(server.id, encrypted)
+                }
+            } catch (_: Exception) {
+                // Best-effort lazy migration; keep functioning with decrypted token
+            }
+        }
+        return MtlsSocketFactory.buildOkHttpClient(
             context = context,
             mtlsConfig = resolveMtlsConfig(server),
-            accessToken = server.accessToken,
-            deviceId = deviceId,
+            accessToken = decryptedToken,
+            deviceId = deviceIdProvider(),
+            baseUrl = server.baseUrl,
         )
+    }
 
     suspend fun refreshCatalog(
         server: ServerProfileEntity,

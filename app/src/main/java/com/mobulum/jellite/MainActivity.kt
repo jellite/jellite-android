@@ -1,6 +1,7 @@
 package com.mobulum.jellite
 
 import android.content.ComponentName
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -9,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -35,8 +37,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,11 +77,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
 
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         val container = (application as JelliteApp).container
         container.reviewManager.recordAppLaunch()
         setContent {
@@ -108,9 +115,9 @@ private fun JelliteRoot(container: AppContainer) {
             snackbarHostState.showSnackbar(message)
         }
     }
-    val activeServer by container.database.dao().observeActiveServer().collectAsState(initial = null)
-    val settings by container.settings.settingsFlow.collectAsState(initial = PlayerSettings())
-    val isOnline by container.networkMonitor.isOnline.collectAsState()
+    val activeServer by container.database.dao().observeActiveServer().collectAsStateWithLifecycle(initialValue = null)
+    val settings by container.settings.settingsFlow.collectAsStateWithLifecycle(initialValue = PlayerSettings())
+    val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle()
     var showOfflinePrompt by rememberSaveable { mutableStateOf(false) }
     var dismissedWhileOffline by rememberSaveable { mutableStateOf(false) }
     var cachedTrackCountForDialog by remember { mutableIntStateOf(0) }
@@ -152,12 +159,16 @@ private fun JelliteRoot(container: AppContainer) {
         } else {
             flowOf(emptyList())
         }
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     LaunchedEffect(watchedTracks, controller, activeServer?.id, pendingAutoPlayPlaylistId, activeQueuePlaylistId, settings.offlineMode) {
         val mc = controller ?: return@LaunchedEffect
         val server = activeServer ?: return@LaunchedEffect
-        val cachedKeys = if (settings.offlineMode) container.audioCacheManager.listCachedKeys() else emptySet()
+        val cachedKeys = if (settings.offlineMode) {
+            withContext(Dispatchers.IO) { container.audioCacheManager.listCachedKeys() }
+        } else {
+            emptySet()
+        }
         val audioTracks = watchedTracks.filter {
             it.isAudio && (!settings.offlineMode || cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, it.id)))
         }
@@ -206,7 +217,16 @@ private fun JelliteRoot(container: AppContainer) {
         var lastCountedMediaId: String? = null
         future.addListener(
             {
-                val mc = future.get()
+                val mc = try {
+                    future.get()
+                } catch (_: ExecutionException) {
+                    return@addListener
+                } catch (_: CancellationException) {
+                    return@addListener
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return@addListener
+                }
                 controller = mc
                 currentItem = mc.currentMediaItem
                 isPlaying = mc.isPlaying
@@ -250,7 +270,7 @@ private fun JelliteRoot(container: AppContainer) {
         }
     }
 
-    LaunchedEffect(activeServer?.id, currentItem?.mediaId, isPlaying, showNowPlaying, showOfflinePrompt) {
+    LaunchedEffect(activeServer?.id, currentItem != null, showNowPlaying, showOfflinePrompt) {
         if (activeServer != null && currentItem != null && !showNowPlaying && !showOfflinePrompt) {
             (context as? android.app.Activity)?.let {
                 container.reviewManager.maybeRequestReview(
@@ -411,7 +431,11 @@ private fun JelliteRoot(container: AppContainer) {
             }
         },
     ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
+        Column(
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
+        ) {
             if (settings.offlineMode) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),

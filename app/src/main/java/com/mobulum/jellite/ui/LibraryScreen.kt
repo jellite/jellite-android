@@ -3,11 +3,13 @@ package com.mobulum.jellite.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,12 +43,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -62,9 +65,11 @@ import com.mobulum.jellite.data.db.PlaylistEntity
 import com.mobulum.jellite.data.db.ServerProfileEntity
 import com.mobulum.jellite.data.db.TrackEntity
 import com.mobulum.jellite.playback.BrowseTreeMapper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LibraryScreen(
@@ -76,8 +81,8 @@ fun LibraryScreen(
     onShowMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val syncState by container.syncManager.syncState.collectAsState()
-    val cacheVersion by container.syncManager.libraryCacheVersion.collectAsState()
+    val syncState by container.syncManager.syncState.collectAsStateWithLifecycle()
+    val cacheVersion by container.syncManager.libraryCacheVersion.collectAsStateWithLifecycle()
     var lastLoadedCatalogKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     val playlists by remember(activeServer?.id) {
@@ -87,7 +92,7 @@ fun LibraryScreen(
         } else {
             flowOf(emptyList())
         }
-    }.collectAsState(initial = emptyList())
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     LaunchedEffect(activeServer?.id, cacheVersion, playlists.isEmpty()) {
         val server = activeServer ?: return@LaunchedEffect
@@ -264,9 +269,12 @@ fun LibraryScreen(
                 Text(stringResource(R.string.empty_playlists), style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 if (selectedPlaylists.isNotEmpty()) {
-                    item(key = "header_selected") {
+                    item(key = "header_selected", contentType = "header") {
                         Text(
                             text = stringResource(R.string.section_selected_playlists),
                             style = MaterialTheme.typography.labelLarge,
@@ -274,7 +282,11 @@ fun LibraryScreen(
                             modifier = Modifier.padding(vertical = 2.dp),
                         )
                     }
-                    itemsIndexed(selectedPlaylists, key = { _, it -> "${it.serverId}:${it.id}" }) { index, pl ->
+                    itemsIndexed(
+                        items = selectedPlaylists,
+                        key = { _, it -> "${it.serverId}:${it.id}" },
+                        contentType = { _, _ -> "playlist" },
+                    ) { index, pl ->
                         val syncingThis = (syncState as? SyncState.Syncing)?.takeIf { it.playlistId == pl.id }
                         PlaylistCard(
                             playlist = pl,
@@ -336,7 +348,7 @@ fun LibraryScreen(
                 }
 
                 if (availablePlaylists.isNotEmpty()) {
-                    item(key = "header_available") {
+                    item(key = "header_available", contentType = "header") {
                         Text(
                             text = stringResource(R.string.section_available_playlists),
                             style = MaterialTheme.typography.labelLarge,
@@ -344,7 +356,11 @@ fun LibraryScreen(
                             modifier = Modifier.padding(top = if (selectedPlaylists.isNotEmpty()) 8.dp else 2.dp, bottom = 2.dp),
                         )
                     }
-                    items(availablePlaylists, key = { "${it.serverId}:${it.id}" }) { pl ->
+                    items(
+                        items = availablePlaylists,
+                        key = { "${it.serverId}:${it.id}" },
+                        contentType = { "playlist" },
+                    ) { pl ->
                         val syncingThis = (syncState as? SyncState.Syncing)?.takeIf { it.playlistId == pl.id }
                         PlaylistCard(
                             playlist = pl,
@@ -518,8 +534,8 @@ fun PlaylistDetailScreen(
     val server = activeServer ?: return
     val tracks by remember(server.id, playlistId) {
         container.database.dao().observePlaylistTracks(server.id, playlistId)
-    }.collectAsState(initial = emptyList())
-    val syncState by container.syncManager.syncState.collectAsState()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val syncState by container.syncManager.syncState.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf("") }
 
     val filtered = remember(tracks, filter) {
@@ -534,7 +550,9 @@ fun PlaylistDetailScreen(
             }
         }
     }
-    val cachedKeys = remember(tracks.size, offlineMode) { container.audioCacheManager.listCachedKeys() }
+    val cachedKeys by produceState(initialValue = emptySet<String>(), tracks.size, offlineMode) {
+        value = withContext(Dispatchers.IO) { container.audioCacheManager.listCachedKeys() }
+    }
     val playableFiltered = remember(filtered, offlineMode, cachedKeys) {
         filtered.filter {
             it.isAudio && (!offlineMode || cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, it.id)))
@@ -545,6 +563,7 @@ fun PlaylistDetailScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -623,8 +642,15 @@ fun PlaylistDetailScreen(
             placeholder = { Text(stringResource(R.string.search_hint)) },
         )
 
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            itemsIndexed(filtered, key = { _, t -> "${t.serverId}:${t.id}" }) { _, track ->
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            itemsIndexed(
+                items = filtered,
+                key = { index, t -> "${t.serverId}:${t.id}:$index" },
+                contentType = { _, _ -> "track" },
+            ) { _, track ->
                 val isCached = cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, track.id))
                 TrackRow(
                     track = track,

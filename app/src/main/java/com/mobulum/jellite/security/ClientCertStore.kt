@@ -9,6 +9,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.security.KeyStore
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -20,11 +21,71 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class ClientCertStore(context: Context) {
 
-    private val certsDir = File(context.filesDir, "certs").apply { mkdirs() }
+    private val certsDir: File = File(context.filesDir, "certs")
+
+    private fun ensureCertsDir(): File = certsDir.apply { if (!exists()) mkdirs() }
 
     fun hasCert(serverId: String): Boolean = certFile(serverId).exists()
 
+    fun isEncryptedToken(stored: String): Boolean = stored.startsWith(TOKEN_ENC_PREFIX)
+
+    /**
+     * Encrypts an access token using the Android Keystore AES-256-GCM master key.
+     * Returns an `"enc_v1:"`-prefixed Base64 string.
+     */
+    fun encryptToken(token: String): String {
+        if (token.isBlank() || isEncryptedToken(token)) return token
+        val plaintext = token.toByteArray(Charsets.UTF_8)
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(plaintext)
+            val baos = ByteArrayOutputStream(8 + iv.size + ciphertext.size)
+            DataOutputStream(baos).use { dos ->
+                dos.writeInt(iv.size)
+                dos.write(iv)
+                dos.writeInt(ciphertext.size)
+                dos.write(ciphertext)
+            }
+            TOKEN_ENC_PREFIX + Base64.getEncoder().encodeToString(baos.toByteArray())
+        } finally {
+            plaintext.fill(0)
+        }
+    }
+
+    /**
+     * Decrypts an `"enc_v1:"`-prefixed token. Plaintext legacy tokens are returned as-is
+     * so existing installs continue working and can be transparently migrated.
+     */
+    fun decryptToken(stored: String): String {
+        if (stored.isBlank() || !isEncryptedToken(stored)) return stored
+        return try {
+            val packed = Base64.getDecoder().decode(stored.removePrefix(TOKEN_ENC_PREFIX))
+            val (iv, ciphertext) = DataInputStream(ByteArrayInputStream(packed)).use { dis ->
+                val ivLen = dis.readInt()
+                val iv = ByteArray(ivLen)
+                dis.readFully(iv)
+                val ctLen = dis.readInt()
+                val ct = ByteArray(ctLen)
+                dis.readFully(ct)
+                iv to ct
+            }
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(128, iv))
+            val plaintext = cipher.doFinal(ciphertext)
+            try {
+                String(plaintext, Charsets.UTF_8)
+            } finally {
+                plaintext.fill(0)
+            }
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     fun savePkcs12(serverId: String, p12Bytes: ByteArray, passphrase: CharArray) {
+        val dir = ensureCertsDir()
         val baos = ByteArrayOutputStream()
         DataOutputStream(baos).use { dos ->
             val pwBytes = String(passphrase).toByteArray(Charsets.UTF_8)
@@ -42,7 +103,7 @@ class ClientCertStore(context: Context) {
             val ciphertext = cipher.doFinal(plaintext)
 
             val out = certFile(serverId)
-            val tmp = File(certsDir, ".${serverId}.tmp")
+            val tmp = File(dir, ".${serverId}.tmp")
             DataOutputStream(tmp.outputStream()).use { dos ->
                 dos.writeInt(iv.size)
                 dos.write(iv)
@@ -128,5 +189,6 @@ class ClientCertStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "jellite_mtls_master_key"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val TOKEN_ENC_PREFIX = "enc_v1:"
     }
 }

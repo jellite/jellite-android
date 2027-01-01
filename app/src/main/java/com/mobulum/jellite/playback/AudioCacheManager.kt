@@ -10,45 +10,69 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import okhttp3.Call
-import okhttp3.OkHttpClient
 import java.io.File
 
 @OptIn(UnstableApi::class)
 class AudioCacheManager(
     context: Context,
-    maxBytes: Long = DEFAULT_MAX_BYTES,
+    private val maxBytes: Long = DEFAULT_MAX_BYTES,
 ) {
-    private val cacheDir = File(context.cacheDir, "audio_cache").apply { mkdirs() }
-    private val databaseProvider = StandaloneDatabaseProvider(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val cacheDir: File by lazy { File(appContext.cacheDir, "audio_cache") }
+    private val databaseProvider: StandaloneDatabaseProvider by lazy { StandaloneDatabaseProvider(appContext) }
+    private val cacheLock = Any()
 
     @Volatile
-    var simpleCache: SimpleCache = createCache(maxBytes)
-        private set
+    private var _simpleCache: SimpleCache? = null
 
-    private fun createCache(maxBytes: Long): SimpleCache = SimpleCache(
-        cacheDir,
-        LeastRecentlyUsedCacheEvictor(maxBytes),
-        databaseProvider,
-    )
+    val simpleCache: SimpleCache
+        get() = getOrCreateCache()
+
+    fun getOrCreateCache(): SimpleCache {
+        _simpleCache?.let { return it }
+        return synchronized(cacheLock) {
+            _simpleCache ?: run {
+                if (!cacheDir.exists()) cacheDir.mkdirs()
+                SimpleCache(
+                    cacheDir,
+                    LeastRecentlyUsedCacheEvictor(maxBytes),
+                    databaseProvider,
+                ).also { _simpleCache = it }
+            }
+        }
+    }
+
+    fun warmUp() {
+        try {
+            getOrCreateCache()
+        } catch (_: Exception) {
+            Unit
+        }
+    }
 
     fun cacheKeyFor(serverId: String, trackId: String): String = "$serverId:$trackId"
 
-    fun buildCacheDataSourceFactory(callFactory: Call.Factory): CacheDataSource.Factory {
+    fun buildCacheDataSource(callFactory: Call.Factory): CacheDataSource {
         val upstreamFactory: DataSource.Factory = OkHttpDataSource.Factory(callFactory)
         return CacheDataSource.Factory()
-            .setCache(simpleCache)
+            .setCache(getOrCreateCache())
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .createDataSource()
     }
+
+    fun buildCacheDataSourceFactory(callFactory: Call.Factory): DataSource.Factory =
+        DataSource.Factory { buildCacheDataSource(callFactory) }
 
     fun isCached(cacheKey: String): Boolean =
         try {
-            val spans = simpleCache.getCachedSpans(cacheKey)
-            val contentLength = simpleCache.getContentMetadata(cacheKey).get("exo_len", -1L)
+            val cache = getOrCreateCache()
+            val spans = cache.getCachedSpans(cacheKey)
+            val contentLength = cache.getContentMetadata(cacheKey).get("exo_len", -1L)
             if (spans.isEmpty()) {
                 false
             } else if (contentLength > 0L) {
-                simpleCache.getCachedBytes(cacheKey, 0L, contentLength) >= contentLength
+                cache.getCachedBytes(cacheKey, 0L, contentLength) >= contentLength
             } else {
                 spans.sumOf { it.length } > 0L
             }
@@ -57,31 +81,50 @@ class AudioCacheManager(
         }
 
     fun cachedBytes(): Long = try {
-        simpleCache.cacheSpace
+        getOrCreateCache().cacheSpace
     } catch (_: Exception) {
         0L
     }
 
     fun listCachedKeys(): Set<String> = try {
-        simpleCache.keys.toSet()
+        getOrCreateCache().keys.toSet()
     } catch (_: Exception) {
         emptySet()
     }
 
     fun removeCachedKeys(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        val cache = try {
+            getOrCreateCache()
+        } catch (_: Exception) {
+            return
+        }
         keys.forEach { key ->
             try {
-                simpleCache.removeResource(key)
+                cache.removeResource(key)
             } catch (_: Exception) {
                 Unit
             }
         }
     }
 
+    fun evictServer(serverId: String) {
+        val prefix = "$serverId:"
+        try {
+            val cache = getOrCreateCache()
+            cache.keys.toList()
+                .filter { it.startsWith(prefix) }
+                .forEach { cache.removeResource(it) }
+        } catch (_: Exception) {
+            Unit
+        }
+    }
+
     fun clearCache() {
         try {
-            simpleCache.keys.toList().forEach { key ->
-                simpleCache.removeResource(key)
+            val cache = getOrCreateCache()
+            cache.keys.toList().forEach { key ->
+                cache.removeResource(key)
             }
         } catch (_: Exception) {
             Unit
@@ -89,10 +132,14 @@ class AudioCacheManager(
     }
 
     fun release() {
-        try {
-            simpleCache.release()
-        } catch (_: Exception) {
-            Unit
+        synchronized(cacheLock) {
+            try {
+                _simpleCache?.release()
+            } catch (_: Exception) {
+                Unit
+            } finally {
+                _simpleCache = null
+            }
         }
     }
 

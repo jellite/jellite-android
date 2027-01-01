@@ -15,10 +15,10 @@ android {
         applicationId = "com.mobulum.jellite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.0.2"
 
-        buildConfigField("String", "APP_VERSION", "\"1.0.0\"")
+        buildConfigField("String", "APP_VERSION", "\"1.0.2\"")
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")
@@ -70,10 +70,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
-    kotlinOptions {
-        jvmTarget = "21"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -87,6 +83,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21)
     }
 }
 

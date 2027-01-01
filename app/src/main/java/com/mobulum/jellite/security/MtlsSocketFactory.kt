@@ -3,6 +3,8 @@ package com.mobulum.jellite.security
 import android.content.Context
 import android.security.KeyChain
 import com.mobulum.jellite.BuildConfig
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.ByteArrayInputStream
 import java.net.Socket
@@ -199,15 +201,42 @@ object MtlsSocketFactory {
         return tmf.trustManagers.filterIsInstance<X509TrustManager>().first()
     }
 
+    private val sharedBaseClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(false)
+            .build()
+    }
+
+    private fun parseOrigin(baseUrl: String?): HttpUrl? {
+        val raw = baseUrl?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
+        val normalized = when {
+            raw.startsWith("https://", ignoreCase = true) -> "https://${raw.substring(8)}"
+            raw.startsWith("http://", ignoreCase = true) -> "http://${raw.substring(7)}"
+            else -> "https://$raw"
+        }
+        return normalized.toHttpUrlOrNull()
+    }
+
+    private fun matchesOrigin(requestUrl: HttpUrl, targetOrigin: HttpUrl): Boolean =
+        requestUrl.scheme.equals(targetOrigin.scheme, ignoreCase = true) &&
+            requestUrl.host.equals(targetOrigin.host, ignoreCase = true) &&
+            requestUrl.port == targetOrigin.port
+
     fun buildOkHttpClient(
         context: Context?,
         mtlsConfig: MtlsConfig,
         accessToken: String?,
         deviceId: String,
+        baseUrl: String? = null,
         baseClient: OkHttpClient = defaultBaseClient(),
         handshakeProbe: MtlsHandshakeProbe? = null,
     ): OkHttpClient {
         val builder = baseClient.newBuilder()
+            .followSslRedirects(false)
+        val targetOrigin = parseOrigin(baseUrl)
 
         val keyManager: X509KeyManager? = when (mtlsConfig) {
             MtlsConfig.None -> null
@@ -227,23 +256,31 @@ object MtlsSocketFactory {
             builder.sslSocketFactory(sslContext.socketFactory, trustManager)
         }
 
-        builder.addInterceptor { chain ->
+        // Network interceptor ensures auth headers are only sent to the exact configured origin
+        // and stripped if an HTTP redirect ever points to a different scheme, host, or port.
+        builder.addNetworkInterceptor { chain ->
             val original = chain.request()
             val reqBuilder = original.newBuilder()
-            val token = accessToken?.takeIf { it.isNotBlank() }
-            if (token != null) {
-                reqBuilder.header("X-Emby-Token", token)
-                reqBuilder.header(
-                    "Authorization",
-                    "MediaBrowser Client=\"Jellite\", Device=\"Android\", DeviceId=\"$deviceId\", " +
-                        "Version=\"${BuildConfig.APP_VERSION}\", Token=\"$token\"",
-                )
+            val sameOrigin = targetOrigin != null && matchesOrigin(original.url, targetOrigin)
+            if (sameOrigin) {
+                val token = accessToken?.takeIf { it.isNotBlank() }
+                if (token != null) {
+                    reqBuilder.header("X-Emby-Token", token)
+                    reqBuilder.header(
+                        "Authorization",
+                        "MediaBrowser Client=\"Jellite\", Device=\"Android\", DeviceId=\"$deviceId\", " +
+                            "Version=\"${BuildConfig.APP_VERSION}\", Token=\"$token\"",
+                    )
+                } else {
+                    reqBuilder.header(
+                        "Authorization",
+                        "MediaBrowser Client=\"Jellite\", Device=\"Android\", DeviceId=\"$deviceId\", " +
+                            "Version=\"${BuildConfig.APP_VERSION}\"",
+                    )
+                }
             } else {
-                reqBuilder.header(
-                    "Authorization",
-                    "MediaBrowser Client=\"Jellite\", Device=\"Android\", DeviceId=\"$deviceId\", " +
-                        "Version=\"${BuildConfig.APP_VERSION}\"",
-                )
+                reqBuilder.removeHeader("X-Emby-Token")
+                reqBuilder.removeHeader("Authorization")
             }
             chain.proceed(reqBuilder.build())
         }
@@ -251,9 +288,5 @@ object MtlsSocketFactory {
         return builder.build()
     }
 
-    fun defaultBaseClient(): OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    fun defaultBaseClient(): OkHttpClient = sharedBaseClient
 }

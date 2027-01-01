@@ -12,4 +12,5 @@ keystore.properties
 fastlane/play-store-credentials.json
 fastlane/report.xml
 fastlane/screenshots_preview.html
+fastlane/*.mp4
 .DS_Store

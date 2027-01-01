@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,14 +45,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mobulum.jellite.AppContainer
+import com.mobulum.jellite.BuildConfig
 import com.mobulum.jellite.R
 import com.mobulum.jellite.data.PlayerSettings
 import com.mobulum.jellite.data.api.JellyfinApiClient
@@ -73,7 +79,9 @@ import com.mobulum.jellite.security.MtlsConfig
 import com.mobulum.jellite.security.MtlsHandshakeProbe
 import com.mobulum.jellite.security.MtlsMode
 import com.mobulum.jellite.security.MtlsSocketFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -85,19 +93,19 @@ fun ServersScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val servers by container.database.dao().observeServers().collectAsState(initial = emptyList())
-    val settings by container.settings.settingsFlow.collectAsState(initial = PlayerSettings())
+    val servers by container.database.dao().observeServers().collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by container.settings.settingsFlow.collectAsStateWithLifecycle(initialValue = PlayerSettings())
 
     var serverUrl by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var mtlsModeName by rememberSaveable { mutableStateOf(MtlsMode.NONE.name) }
     val mtlsMode = remember(mtlsModeName) {
         MtlsMode.entries.firstOrNull { it.name == mtlsModeName } ?: MtlsMode.NONE
     }
     var certBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var certPassphrase by rememberSaveable { mutableStateOf("") }
+    var certPassphrase by remember { mutableStateOf("") }
     var certPassphraseVisible by rememberSaveable { mutableStateOf(false) }
     var keyChainAlias by rememberSaveable { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -105,20 +113,40 @@ fun ServersScreen(
     var mtlsHintRequired by rememberSaveable { mutableStateOf(false) }
     var addServerExpanded by rememberSaveable { mutableStateOf(false) }
     var isWorking by remember { mutableStateOf(false) }
-    var cacheBytes by remember { mutableLongStateOf(container.audioCacheManager.cachedBytes()) }
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+
+    val latestCertBytes by rememberUpdatedState(certBytes)
+    DisposableEffect(Unit) {
+        onDispose {
+            password = ""
+            certPassphrase = ""
+            latestCertBytes?.fill(0)
+            certBytes = null
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        cacheBytes = withContext(Dispatchers.IO) { container.audioCacheManager.cachedBytes() }
+    }
 
     val p12Picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            try {
-                context.contentResolver.openInputStream(uri)?.use { certBytes = it.readBytes() }
-                statusMessage = context.getString(R.string.mtls_cert_loaded)
-                statusIsError = false
-                mtlsHintRequired = false
-            } catch (e: Exception) {
-                statusMessage = e.message ?: context.getString(R.string.error_connection_generic)
-                statusIsError = true
+            scope.launch {
+                try {
+                    val bytes = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }
+                    certBytes?.fill(0)
+                    certBytes = bytes
+                    statusMessage = context.getString(R.string.mtls_cert_loaded)
+                    statusIsError = false
+                    mtlsHintRequired = false
+                } catch (e: Exception) {
+                    statusMessage = e.message ?: context.getString(R.string.error_connection_generic)
+                    statusIsError = true
+                }
             }
         }
     }
@@ -126,14 +154,19 @@ fun ServersScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .imePadding(),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        item(key = "header", contentType = "header") {
             Text(stringResource(R.string.tab_servers), style = MaterialTheme.typography.headlineSmall)
         }
 
-        items(servers, key = { it.id }) { server ->
+        items(
+            items = servers,
+            key = { it.id },
+            contentType = { "server" },
+        ) { server ->
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -171,9 +204,14 @@ fun ServersScreen(
                             }
                             IconButton(
                                 onClick = {
-                                    container.appScope.launch {
+                                    container.appScope.launch(Dispatchers.IO) {
+                                        container.audioCacheManager.evictServer(server.id)
                                         container.certStore.deleteCert(server.id)
                                         container.database.dao().removeServerAndData(server.id)
+                                        val updated = container.audioCacheManager.cachedBytes()
+                                        withContext(Dispatchers.Main) {
+                                            cacheBytes = updated
+                                        }
                                     }
                                 },
                             ) {
@@ -201,7 +239,7 @@ fun ServersScreen(
             }
         }
 
-        item {
+        item(key = "add_server", contentType = "add_server") {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -401,6 +439,8 @@ fun ServersScreen(
                                 statusIsError = false
                                 mtlsHintRequired = false
                                 val probe = MtlsHandshakeProbe()
+                                var p12Copy: ByteArray? = null
+                                var passphraseChars: CharArray? = null
                                 try {
                                     val normalized = JellyfinApiClient.normalizeBaseUrl(serverUrl)
                                     val mtlsConfig = when (mtlsMode) {
@@ -408,7 +448,11 @@ fun ServersScreen(
                                         MtlsMode.PKCS12 -> {
                                             val bytes = certBytes
                                                 ?: error(context.getString(R.string.error_mtls_pick_p12_first))
-                                            MtlsConfig.Pkcs12(bytes, certPassphrase.toCharArray())
+                                            val copiedBytes = bytes.copyOf()
+                                            val copiedChars = certPassphrase.toCharArray()
+                                            p12Copy = copiedBytes
+                                            passphraseChars = copiedChars
+                                            MtlsConfig.Pkcs12(copiedBytes, copiedChars)
                                         }
                                         MtlsMode.KEYCHAIN -> {
                                             val alias = keyChainAlias
@@ -416,13 +460,17 @@ fun ServersScreen(
                                             MtlsConfig.SystemKeyChain(alias)
                                         }
                                     }
-                                    val client = MtlsSocketFactory.buildOkHttpClient(
-                                        context = context,
-                                        mtlsConfig = mtlsConfig,
-                                        accessToken = null,
-                                        deviceId = container.deviceId,
-                                        handshakeProbe = probe,
-                                    )
+                                    val client = withContext(Dispatchers.IO) {
+                                        val deviceId = container.getDeviceId()
+                                        MtlsSocketFactory.buildOkHttpClient(
+                                            context = context,
+                                            mtlsConfig = mtlsConfig,
+                                            accessToken = null,
+                                            deviceId = deviceId,
+                                            baseUrl = normalized,
+                                            handshakeProbe = probe,
+                                        )
+                                    }
                                     val info = JellyfinApiClient.fetchPublicInfo(
                                         client = client,
                                         baseUrl = normalized,
@@ -431,8 +479,11 @@ fun ServersScreen(
                                     )
                                     val auth = JellyfinApiClient.authenticateByName(client, normalized, username, password)
                                     val id = UUID.randomUUID().toString()
-                                    if (mtlsMode == MtlsMode.PKCS12 && certBytes != null) {
-                                        container.certStore.savePkcs12(id, certBytes!!, certPassphrase.toCharArray())
+                                    val encryptedToken = withContext(Dispatchers.IO) {
+                                        if (mtlsMode == MtlsMode.PKCS12 && p12Copy != null && passphraseChars != null) {
+                                            container.certStore.savePkcs12(id, p12Copy!!, passphraseChars!!)
+                                        }
+                                        container.certStore.encryptToken(auth.accessToken)
                                     }
                                     val profile = ServerProfileEntity(
                                         id = id,
@@ -440,26 +491,34 @@ fun ServersScreen(
                                         baseUrl = normalized,
                                         userId = auth.userId,
                                         username = auth.username,
-                                        accessToken = auth.accessToken,
+                                        accessToken = encryptedToken,
                                         mtlsMode = mtlsMode.name,
                                         certRef = if (mtlsMode == MtlsMode.KEYCHAIN) keyChainAlias else id,
                                         isActive = true,
                                     )
                                     container.database.dao().upsertServer(profile)
                                     container.database.dao().setActiveServer(id)
+                                    password = ""
+                                    certPassphrase = ""
+                                    certBytes?.fill(0)
+                                    certBytes = null
                                     statusIsError = false
                                     mtlsHintRequired = false
                                     addServerExpanded = false
                                     statusMessage = context.getString(R.string.server_connected, info.serverName)
                                     container.syncManager.startCatalogRefresh(profile)
                                 } catch (e: MtlsRequiredException) {
-                                    Log.e(
-                                        "JelliteConnect",
-                                        "mTLS error: reason=${e.reason} httpCode=${e.httpCode} " +
-                                            "server=${e.serverHeader} tlsCertRequested=${e.tlsCertRequested} " +
-                                            "issuers=${probe.requestedIssuers}",
-                                        e,
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            "JelliteConnect",
+                                            "mTLS error: reason=${e.reason} httpCode=${e.httpCode} " +
+                                                "server=${e.serverHeader} tlsCertRequested=${e.tlsCertRequested} " +
+                                                "issuers=${probe.requestedIssuers}",
+                                            e,
+                                        )
+                                    } else {
+                                        Log.e("JelliteConnect", "mTLS error: reason=${e.reason} httpCode=${e.httpCode}")
+                                    }
                                     statusIsError = true
                                     mtlsHintRequired = true
                                     statusMessage = when {
@@ -471,12 +530,16 @@ fun ServersScreen(
                                             context.getString(R.string.error_mtls_required)
                                     }
                                 } catch (e: Exception) {
-                                    Log.e(
-                                        "JelliteConnect",
-                                        "Server connection failed: mtlsMode=$mtlsMode " +
-                                            "tlsCertRequested=${probe.clientCertRequested}",
-                                        e,
-                                    )
+                                    if (BuildConfig.DEBUG) {
+                                        Log.e(
+                                            "JelliteConnect",
+                                            "Server connection failed: mtlsMode=$mtlsMode " +
+                                                "tlsCertRequested=${probe.clientCertRequested}",
+                                            e,
+                                        )
+                                    } else {
+                                        Log.e("JelliteConnect", "Server connection failed: mtlsMode=$mtlsMode")
+                                    }
                                     statusIsError = true
                                     statusMessage = if (MtlsSocketFactory.isPkcs12PassphraseError(e)) {
                                         context.getString(R.string.error_mtls_bad_passphrase)
@@ -484,6 +547,8 @@ fun ServersScreen(
                                         e.message ?: context.getString(R.string.error_connection_generic)
                                     }
                                 } finally {
+                                    p12Copy?.fill(0)
+                                    passphraseChars?.fill('\u0000')
                                     isWorking = false
                                 }
                             }
@@ -534,7 +599,7 @@ fun ServersScreen(
             }
         }
 
-        item {
+        item(key = "cache_settings", contentType = "cache_settings") {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -589,8 +654,12 @@ fun ServersScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(
                             onClick = {
-                                container.audioCacheManager.clearCache()
-                                cacheBytes = container.audioCacheManager.cachedBytes()
+                                scope.launch {
+                                    cacheBytes = withContext(Dispatchers.IO) {
+                                        container.audioCacheManager.clearCache()
+                                        container.audioCacheManager.cachedBytes()
+                                    }
+                                }
                             },
                         ) {
                             Text(stringResource(R.string.cache_clear))
@@ -610,7 +679,7 @@ fun ServersScreen(
             }
         }
 
-        item {
+        item(key = "rate_app", contentType = "rate_app") {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier

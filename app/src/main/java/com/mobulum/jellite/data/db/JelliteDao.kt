@@ -33,6 +33,9 @@ interface JelliteDao {
     @Query("UPDATE servers SET lastSyncMs = :tsMs WHERE id = :serverId")
     suspend fun updateServerLastSync(serverId: String, tsMs: Long)
 
+    @Query("UPDATE servers SET accessToken = :encryptedToken WHERE id = :serverId")
+    suspend fun updateServerAccessToken(serverId: String, encryptedToken: String)
+
     @Query("DELETE FROM servers WHERE id = :serverId")
     suspend fun deleteServer(serverId: String)
 

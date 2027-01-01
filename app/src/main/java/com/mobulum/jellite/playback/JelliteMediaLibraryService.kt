@@ -23,6 +23,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.mobulum.jellite.BuildConfig
 import com.mobulum.jellite.JelliteApp
 import com.mobulum.jellite.MainActivity
 import com.mobulum.jellite.R
@@ -84,13 +85,18 @@ class JelliteMediaLibraryService : MediaLibraryService() {
                 /* handleAudioFocus = */ true,
             )
             .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exoPlayer.repeatMode = Player.REPEAT_MODE_ALL
 
         exoPlayer.addListener(
             object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) {
-                    Log.e("JellitePlayback", "ExoPlayer playback error: ${error.errorCodeName}", error)
+                    if (BuildConfig.DEBUG) {
+                        Log.e("JellitePlayback", "ExoPlayer playback error: ${error.errorCodeName}", error)
+                    } else {
+                        Log.e("JellitePlayback", "ExoPlayer playback error: ${error.errorCodeName}")
+                    }
                 }
 
                 override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -170,7 +176,7 @@ class JelliteMediaLibraryService : MediaLibraryService() {
 
         mediaLibrarySession = MediaLibrarySession.Builder(this, exoPlayer, LibraryCallback())
             .setSessionActivity(sessionActivityIntent)
-            .setBitmapLoader(OkHttpBitmapLoader { activeOkHttpClient })
+            .setBitmapLoader(OkHttpBitmapLoader(serviceScope) { activeOkHttpClient })
             .setMediaButtonPreferences(
                 buildMediaButtonPreferences(exoPlayer.shuffleModeEnabled, exoPlayer.repeatMode),
             )
@@ -297,6 +303,16 @@ class JelliteMediaLibraryService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    private fun <T> paginate(items: List<T>, page: Int, pageSize: Int): List<T> {
+        if (pageSize <= 0) return items
+        if (page < 0) return emptyList()
+        val fromIndexLong = page.toLong() * pageSize.toLong()
+        if (fromIndexLong >= items.size) return emptyList()
+        val fromIndex = fromIndexLong.toInt()
+        val toIndex = (fromIndexLong + pageSize.toLong()).coerceAtMost(items.size.toLong()).toInt()
+        return items.subList(fromIndex, toIndex)
+    }
+
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
         @Volatile
@@ -306,6 +322,14 @@ class JelliteMediaLibraryService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
+            val isAllowed = controller.packageName == packageName ||
+                session.isMediaNotificationController(controller) ||
+                session.isAutomotiveController(controller) ||
+                session.isAutoCompanionController(controller) ||
+                controller.isTrusted
+            if (!isAllowed) {
+                return MediaSession.ConnectionResult.reject()
+            }
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(CMD_TOGGLE_SHUFFLE)
@@ -411,14 +435,7 @@ class JelliteMediaLibraryService : MediaLibraryService() {
                 }
             }
 
-            val fromIndex = (page * pageSize).coerceAtLeast(0)
-            val paged = if (pageSize > 0 && fromIndex < items.size) {
-                items.subList(fromIndex, (fromIndex + pageSize).coerceAtMost(items.size))
-            } else if (pageSize <= 0) {
-                items
-            } else {
-                emptyList()
-            }
+            val paged = paginate(items, page, pageSize)
             LibraryResult.ofItemList(ImmutableList.copyOf(paged), params)
         }
 
@@ -456,8 +473,9 @@ class JelliteMediaLibraryService : MediaLibraryService() {
         ): ListenableFuture<MediaItemsWithStartPosition> = serviceScope.future(Dispatchers.IO) {
             refreshUpstreamClient()
             val dao = appContainer.database.dao()
+            val isSelf = controller.packageName == packageName
 
-            if (mediaItems.size == 1 && mediaItems[0].localConfiguration?.uri == null) {
+            if (mediaItems.size == 1 && (!isSelf || mediaItems[0].localConfiguration?.uri == null)) {
                 val trackRef = BrowseTreeMapper.parseTrackMediaId(mediaItems[0].mediaId)
                 if (trackRef != null) {
                     val (serverId, trackId) = trackRef
@@ -513,7 +531,7 @@ class JelliteMediaLibraryService : MediaLibraryService() {
 
             val resolved = mutableListOf<MediaItem>()
             for (item in mediaItems) {
-                if (item.localConfiguration?.uri != null) {
+                if (isSelf && item.localConfiguration?.uri != null) {
                     resolved.add(item)
                     continue
                 }
@@ -537,9 +555,10 @@ class JelliteMediaLibraryService : MediaLibraryService() {
         ): ListenableFuture<MutableList<MediaItem>> = serviceScope.future(Dispatchers.IO) {
             refreshUpstreamClient()
             val dao = appContainer.database.dao()
+            val isSelf = controller.packageName == packageName
             val resolved = mutableListOf<MediaItem>()
             for (item in mediaItems) {
-                if (item.localConfiguration?.uri != null) {
+                if (isSelf && item.localConfiguration?.uri != null) {
                     resolved.add(item)
                     continue
                 }
@@ -591,7 +610,8 @@ class JelliteMediaLibraryService : MediaLibraryService() {
             } else {
                 emptyList()
             }
-            LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+            val paged = paginate(items, page, pageSize)
+            LibraryResult.ofItemList(ImmutableList.copyOf(paged), params)
         }
 
         override fun onPlaybackResumption(
