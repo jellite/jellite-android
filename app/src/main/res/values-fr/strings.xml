@@ -7,6 +7,7 @@
     <string name="auto_recent">Récents</string>
     <string name="auto_offline">Cache hors ligne</string>
     <string name="action_sync">Synchroniser</string>
+    <string name="action_reload">Actualiser</string>
     <string name="action_add_server">Ajouter un serveur</string>
     <string name="action_activate">Activer</string>
     <string name="action_connect">Connecter &amp; Sync</string>

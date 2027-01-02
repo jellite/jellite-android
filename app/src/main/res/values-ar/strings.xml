@@ -7,6 +7,7 @@
     <string name="auto_recent">تم تشغيلها مؤخرًا</string>
     <string name="auto_offline">ذاكرة دون إنترنت</string>
     <string name="action_sync">مزامنة</string>
+    <string name="action_reload">إعادة التحميل</string>
     <string name="action_add_server">إضافة خادم</string>
     <string name="action_activate">استخدام</string>
     <string name="action_connect">اتصال ومزامنة</string>

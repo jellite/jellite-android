@@ -47,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,12 +82,15 @@ fun LibraryScreen(
     onShowMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val observedServer by container.activeServer.collectAsStateWithLifecycle()
+    val currentServer = activeServer ?: observedServer
     val syncState by container.syncManager.syncState.collectAsStateWithLifecycle()
     val cacheVersion by container.syncManager.libraryCacheVersion.collectAsStateWithLifecycle()
     var lastLoadedCatalogKey by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val playlists by remember(activeServer?.id) {
-        val serverId = activeServer?.id
+    val playlists by remember(currentServer?.id) {
+        val serverId = currentServer?.id
         if (serverId != null) {
             container.database.dao().observePlaylists(serverId)
         } else {
@@ -94,8 +98,11 @@ fun LibraryScreen(
         }
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    LaunchedEffect(activeServer?.id, cacheVersion, playlists.isEmpty()) {
-        val server = activeServer ?: return@LaunchedEffect
+    LaunchedEffect(currentServer?.id, cacheVersion, playlists.isEmpty()) {
+        val server = currentServer ?: run {
+            lastLoadedCatalogKey = null
+            return@LaunchedEffect
+        }
         val key = "${server.id}:$cacheVersion"
         if (playlists.isEmpty() && lastLoadedCatalogKey != key) {
             // Give Room a brief window to emit cached playlists on cold launch.
@@ -123,16 +130,16 @@ fun LibraryScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(stringResource(R.string.tab_library), style = MaterialTheme.typography.headlineSmall)
-                if (activeServer != null) {
-                    Text(activeServer.name, style = MaterialTheme.typography.bodySmall)
+                if (currentServer != null) {
+                    Text(currentServer.name, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (activeServer != null) {
+            if (currentServer != null) {
                 IconButton(
-                    onClick = { container.syncManager.startCatalogRefresh(activeServer) },
+                    onClick = { container.syncManager.startCatalogRefresh(currentServer, force = true) },
                     enabled = syncState !is SyncState.LoadingCatalog && syncState !is SyncState.Syncing,
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_sync))
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_reload))
                 }
             }
         }
@@ -193,19 +200,38 @@ fun LibraryScreen(
                 }
             }
             is SyncState.Error -> {
-                Text(
-                    text = state.message,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
+                Column(
                     modifier = Modifier.padding(vertical = 8.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = state.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (currentServer != null) {
+                        OutlinedButton(
+                            onClick = { container.syncManager.startCatalogRefresh(currentServer, force = true) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.action_reload),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
+                }
             }
             SyncState.Idle -> Unit
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        if (activeServer == null) {
+        if (currentServer == null) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -213,8 +239,32 @@ fun LibraryScreen(
                 ) {
                     Text(stringResource(R.string.empty_server_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.empty_server_desc), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onOpenServers) {
-                        Text(stringResource(R.string.action_add_server))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenServers) {
+                            Text(stringResource(R.string.action_add_server))
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val found = withContext(Dispatchers.IO) {
+                                        container.refreshActiveServer()
+                                    }
+                                    if (found != null) {
+                                        container.syncManager.startCatalogRefresh(found, force = true)
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.action_reload),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -245,7 +295,7 @@ fun LibraryScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
-                        onClick = { container.syncManager.startSyncSelected(activeServer) },
+                        onClick = { container.syncManager.startSyncSelected(currentServer) },
                         enabled = firstEnabledPlaylist != null && syncState !is SyncState.Syncing,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -266,7 +316,22 @@ fun LibraryScreen(
 
         if (playlists.isEmpty()) {
             if (syncState !is SyncState.LoadingCatalog) {
-                Text(stringResource(R.string.empty_playlists), style = MaterialTheme.typography.bodyMedium)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.empty_playlists), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(
+                        onClick = { container.syncManager.startCatalogRefresh(currentServer, force = true) },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.action_reload),
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
+                    }
+                }
             }
         } else {
             LazyColumn(
@@ -531,7 +596,8 @@ fun PlaylistDetailScreen(
     onShowMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val server = activeServer ?: return
+    val observedServer by container.activeServer.collectAsStateWithLifecycle()
+    val server = activeServer ?: observedServer ?: return
     val tracks by remember(server.id, playlistId) {
         container.database.dao().observePlaylistTracks(server.id, playlistId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())

@@ -7,6 +7,7 @@
     <string name="auto_recent">最近再生</string>
     <string name="auto_offline">オフライン</string>
     <string name="action_sync">同期</string>
+    <string name="action_reload">再読み込み</string>
     <string name="action_add_server">サーバー追加</string>
     <string name="action_activate">使用</string>
     <string name="action_connect">接続して同期</string>

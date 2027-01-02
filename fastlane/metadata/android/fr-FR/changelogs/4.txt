@@ -1,0 +1,4 @@
+v1.0.3:
+- Correction d'un problème où l'onglet Bibliothèque restait bloqué après la connexion à un serveur jusqu'au redémarrage de l'application
+- Rechargement et ouverture automatiques de la Bibliothèque juste après la connexion d'un serveur
+- Ajout de boutons d'actualisation manuelle dans la Bibliothèque

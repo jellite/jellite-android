@@ -1,0 +1,4 @@
+v1.0.3:
+- Fixed an issue where the Library tab stayed locked after connecting a server until restarting the app
+- Automatically reload and open the Library tab right after connecting a server
+- Added manual reload controls in the Library tab

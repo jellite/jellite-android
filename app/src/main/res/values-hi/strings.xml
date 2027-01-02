@@ -7,6 +7,7 @@
     <string name="auto_recent">हाल ही में</string>
     <string name="auto_offline">ऑफ़लाइन कैश</string>
     <string name="action_sync">सिंक</string>
+    <string name="action_reload">पुनः लोड करें</string>
     <string name="action_add_server">सर्वर जोड़ें</string>
     <string name="action_activate">उपयोग करें</string>
     <string name="action_connect">कनेक्ट और सिंक</string>

@@ -15,10 +15,10 @@ android {
         applicationId = "com.mobulum.jellite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
 
-        buildConfigField("String", "APP_VERSION", "\"1.0.2\"")
+        buildConfigField("String", "APP_VERSION", "\"1.0.3\"")
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

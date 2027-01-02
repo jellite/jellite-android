@@ -57,6 +57,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -103,6 +105,26 @@ private enum class RootTab(val route: String, val labelRes: Int) {
     SERVERS("servers", R.string.tab_servers),
 }
 
+private fun navigateToTab(navController: NavHostController, tab: RootTab) {
+    val currentRoute = navController.currentDestination?.route
+    if (currentRoute == tab.route) return
+    if (tab == RootTab.LIBRARY) {
+        if (!navController.popBackStack(RootTab.LIBRARY.route, inclusive = false)) {
+            navController.navigate(RootTab.LIBRARY.route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
+    } else {
+        navController.navigate(tab.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+}
+
 @Composable
 private fun JelliteRoot(container: AppContainer) {
     val context = LocalContext.current
@@ -115,8 +137,8 @@ private fun JelliteRoot(container: AppContainer) {
             snackbarHostState.showSnackbar(message)
         }
     }
-    val activeServer by container.database.dao().observeActiveServer().collectAsStateWithLifecycle(initialValue = null)
-    val settings by container.settings.settingsFlow.collectAsStateWithLifecycle(initialValue = PlayerSettings())
+    val activeServer by container.activeServer.collectAsStateWithLifecycle()
+    val settings by container.playerSettings.collectAsStateWithLifecycle()
     val isOnline by container.networkMonitor.isOnline.collectAsStateWithLifecycle()
     var showOfflinePrompt by rememberSaveable { mutableStateOf(false) }
     var dismissedWhileOffline by rememberSaveable { mutableStateOf(false) }
@@ -416,13 +438,7 @@ private fun JelliteRoot(container: AppContainer) {
                         }
                         NavigationBarItem(
                             selected = route?.startsWith(tab.route) == true,
-                            onClick = {
-                                navController.navigate(tab.route) {
-                                    popUpTo(RootTab.LIBRARY.route) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { navigateToTab(navController, tab) },
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(stringResource(tab.labelRes)) },
                         )
@@ -485,7 +501,7 @@ private fun JelliteRoot(container: AppContainer) {
                         onOpenPlaylist = { playlistId ->
                             navController.navigate("library/playlist/$playlistId")
                         },
-                        onOpenServers = { navController.navigate(RootTab.SERVERS.route) },
+                        onOpenServers = { navigateToTab(navController, RootTab.SERVERS) },
                         onPlayPlaylist = { playlist -> playPlaylistLive(playlist, null, false) },
                         onShowMessage = showMessage,
                     )
@@ -521,11 +537,11 @@ private fun JelliteRoot(container: AppContainer) {
                         container = container,
                         onSyncAndOpenLibrary = { server ->
                             container.syncManager.startSyncSelected(server)
-                            navController.navigate(RootTab.LIBRARY.route) {
-                                popUpTo(RootTab.LIBRARY.route) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navigateToTab(navController, RootTab.LIBRARY)
+                        },
+                        onServerConnected = { server ->
+                            container.syncManager.startCatalogRefresh(server, force = true)
+                            navigateToTab(navController, RootTab.LIBRARY)
                         },
                         onShowMessage = showMessage,
                     )

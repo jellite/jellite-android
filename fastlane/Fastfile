@@ -105,4 +105,25 @@ platform :android do
       json_key: "#{Dir.pwd}/play-store-credentials.json"
     )
   end
+
+  desc "Promote the latest internal release to Google Play Production"
+  lane :promote do |options|
+    version_code = options[:version_code] || google_play_track_version_codes(
+      track: "internal",
+      json_key: "#{Dir.pwd}/play-store-credentials.json"
+    ).max
+    upload_to_play_store(
+      track: "internal",
+      track_promote_to: "production",
+      version_code: version_code,
+      release_status: ENV.fetch("PLAY_RELEASE_STATUS", "completed"),
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: false,
+      json_key: "#{Dir.pwd}/play-store-credentials.json"
+    )
+  end
 end

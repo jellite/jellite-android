@@ -30,6 +30,12 @@ interface JelliteDao {
     @Query("UPDATE servers SET isActive = CASE WHEN id = :serverId THEN 1 ELSE 0 END")
     suspend fun setActiveServer(serverId: String)
 
+    @Transaction
+    suspend fun upsertAndActivateServer(server: ServerProfileEntity) {
+        upsertServer(server.copy(isActive = true))
+        setActiveServer(server.id)
+    }
+
     @Query("UPDATE servers SET lastSyncMs = :tsMs WHERE id = :serverId")
     suspend fun updateServerLastSync(serverId: String, tsMs: Long)
 

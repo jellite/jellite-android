@@ -56,9 +56,11 @@ class LibrarySyncManager(
 
     fun startSync(server: ServerProfileEntity): Job = startCatalogRefresh(server)
 
-    fun startCatalogRefresh(server: ServerProfileEntity): Job = synchronized(this) {
+    fun startCatalogRefresh(server: ServerProfileEntity, force: Boolean = false): Job = synchronized(this) {
         val current = activeSyncJob
-        if (current?.isActive == true) {
+        if (force) {
+            current?.cancel()
+        } else if (current?.isActive == true) {
             return current
         }
         val runId = runCounter.incrementAndGet()

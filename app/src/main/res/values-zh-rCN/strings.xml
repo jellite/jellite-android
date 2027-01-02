@@ -7,6 +7,7 @@
     <string name="auto_recent">最近播放</string>
     <string name="auto_offline">离线缓存</string>
     <string name="action_sync">同步</string>
+    <string name="action_reload">重新加载</string>
     <string name="action_add_server">添加服务器</string>
     <string name="action_activate">启用</string>
     <string name="action_connect">连接并同步</string>

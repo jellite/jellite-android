@@ -80,6 +80,7 @@ import com.mobulum.jellite.security.MtlsHandshakeProbe
 import com.mobulum.jellite.security.MtlsMode
 import com.mobulum.jellite.security.MtlsSocketFactory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -89,12 +90,13 @@ import java.util.UUID
 fun ServersScreen(
     container: AppContainer,
     onSyncAndOpenLibrary: (ServerProfileEntity) -> Unit,
+    onServerConnected: (ServerProfileEntity) -> Unit,
     onShowMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val servers by container.database.dao().observeServers().collectAsStateWithLifecycle(initialValue = emptyList())
-    val settings by container.settings.settingsFlow.collectAsStateWithLifecycle(initialValue = PlayerSettings())
+    val servers by container.servers.collectAsStateWithLifecycle()
+    val settings by container.playerSettings.collectAsStateWithLifecycle()
 
     var serverUrl by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
@@ -127,6 +129,12 @@ fun ServersScreen(
 
     LaunchedEffect(Unit) {
         cacheBytes = withContext(Dispatchers.IO) { container.audioCacheManager.cachedBytes() }
+    }
+
+    LaunchedEffect(servers.isEmpty()) {
+        if (servers.isEmpty()) {
+            addServerExpanded = true
+        }
     }
 
     val p12Picker = rememberLauncherForActivityResult(
@@ -196,7 +204,10 @@ fun ServersScreen(
                             } else {
                                 OutlinedButton(
                                     onClick = {
-                                        container.appScope.launch { container.database.dao().setActiveServer(server.id) }
+                                        container.appScope.launch(Dispatchers.IO) {
+                                            val activated = container.activateServer(server)
+                                            container.syncManager.startCatalogRefresh(activated, force = true)
+                                        }
                                     },
                                 ) {
                                     Text(stringResource(R.string.action_activate))
@@ -205,9 +216,7 @@ fun ServersScreen(
                             IconButton(
                                 onClick = {
                                     container.appScope.launch(Dispatchers.IO) {
-                                        container.audioCacheManager.evictServer(server.id)
-                                        container.certStore.deleteCert(server.id)
-                                        container.database.dao().removeServerAndData(server.id)
+                                        container.removeServer(server.id)
                                         val updated = container.audioCacheManager.cachedBytes()
                                         withContext(Dispatchers.Main) {
                                             cacheBytes = updated
@@ -479,25 +488,24 @@ fun ServersScreen(
                                     )
                                     val auth = JellyfinApiClient.authenticateByName(client, normalized, username, password)
                                     val id = UUID.randomUUID().toString()
-                                    val encryptedToken = withContext(Dispatchers.IO) {
+                                    val savedProfile = withContext(Dispatchers.IO + NonCancellable) {
                                         if (mtlsMode == MtlsMode.PKCS12 && p12Copy != null && passphraseChars != null) {
                                             container.certStore.savePkcs12(id, p12Copy!!, passphraseChars!!)
                                         }
-                                        container.certStore.encryptToken(auth.accessToken)
+                                        val encryptedToken = container.certStore.encryptToken(auth.accessToken)
+                                        val profile = ServerProfileEntity(
+                                            id = id,
+                                            name = info.serverName,
+                                            baseUrl = normalized,
+                                            userId = auth.userId,
+                                            username = auth.username,
+                                            accessToken = encryptedToken,
+                                            mtlsMode = mtlsMode.name,
+                                            certRef = if (mtlsMode == MtlsMode.KEYCHAIN) keyChainAlias else id,
+                                            isActive = true,
+                                        )
+                                        container.saveAndActivateServer(profile)
                                     }
-                                    val profile = ServerProfileEntity(
-                                        id = id,
-                                        name = info.serverName,
-                                        baseUrl = normalized,
-                                        userId = auth.userId,
-                                        username = auth.username,
-                                        accessToken = encryptedToken,
-                                        mtlsMode = mtlsMode.name,
-                                        certRef = if (mtlsMode == MtlsMode.KEYCHAIN) keyChainAlias else id,
-                                        isActive = true,
-                                    )
-                                    container.database.dao().upsertServer(profile)
-                                    container.database.dao().setActiveServer(id)
                                     password = ""
                                     certPassphrase = ""
                                     certBytes?.fill(0)
@@ -505,8 +513,9 @@ fun ServersScreen(
                                     statusIsError = false
                                     mtlsHintRequired = false
                                     addServerExpanded = false
-                                    statusMessage = context.getString(R.string.server_connected, info.serverName)
-                                    container.syncManager.startCatalogRefresh(profile)
+                                    statusMessage = null
+                                    onShowMessage(context.getString(R.string.server_connected, info.serverName))
+                                    onServerConnected(savedProfile)
                                 } catch (e: MtlsRequiredException) {
                                     if (BuildConfig.DEBUG) {
                                         Log.e(

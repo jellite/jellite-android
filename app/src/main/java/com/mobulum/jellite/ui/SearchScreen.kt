@@ -23,6 +23,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,20 +47,22 @@ fun SearchScreen(
     onShowMessage: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val observedServer by container.activeServer.collectAsStateWithLifecycle()
+    val currentServer = activeServer ?: observedServer
     var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TrackEntity>>(emptyList()) }
     val cachedKeys by produceState(initialValue = emptySet<String>(), offlineMode, results.size) {
         value = withContext(Dispatchers.IO) { container.audioCacheManager.listCachedKeys() }
     }
-    val playableResults = remember(results, offlineMode, cachedKeys, activeServer?.id) {
-        val server = activeServer
+    val playableResults = remember(results, offlineMode, cachedKeys, currentServer?.id) {
+        val server = currentServer
         results.filter {
             it.isAudio && (!offlineMode || (server != null && cachedKeys.contains(container.audioCacheManager.cacheKeyFor(server.id, it.id))))
         }
     }
 
-    LaunchedEffect(query, activeServer?.id) {
-        val server = activeServer ?: run {
+    LaunchedEffect(query, currentServer?.id) {
+        val server = currentServer ?: run {
             results = emptyList()
             return@LaunchedEffect
         }
@@ -95,7 +98,7 @@ fun SearchScreen(
             Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.bodyMedium)
         }
 
-        val server = activeServer
+        val server = currentServer
         if (server != null) {
             LazyColumn(
                 contentPadding = PaddingValues(bottom = 16.dp),

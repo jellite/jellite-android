@@ -1,0 +1,4 @@
+v1.0.3:
+- Se corrigió un problema por el que la pestaña Biblioteca quedaba bloqueada tras conectar un servidor hasta reiniciar la app
+- Recarga y apertura automática de la Biblioteca justo después de conectar un servidor
+- Se añadieron controles de recarga manual en la pestaña Biblioteca

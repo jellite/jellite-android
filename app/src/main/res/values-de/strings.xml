@@ -7,6 +7,7 @@
     <string name="auto_recent">Zuletzt gespielt</string>
     <string name="auto_offline">Offline-Cache</string>
     <string name="action_sync">Sync</string>
+    <string name="action_reload">Neu laden</string>
     <string name="action_add_server">Server hinzufügen</string>
     <string name="action_activate">Aktivieren</string>
     <string name="action_connect">Verbinden &amp; Sync</string>

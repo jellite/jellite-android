@@ -1,0 +1,4 @@
+v1.0.3:
+- Naprawiono problem, przez który zakładka Biblioteka pozostawała zablokowana po połączeniu z serwerem aż do ponownego uruchomienia aplikacji
+- Automatyczne przeładowanie i otwarcie Biblioteki zaraz po dodaniu serwera
+- Dodano przycisk ręcznego odświeżania biblioteki

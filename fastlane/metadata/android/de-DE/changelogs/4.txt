@@ -1,0 +1,4 @@
+v1.0.3:
+- Problem behoben, bei dem der Tab Bibliothek nach dem Verbinden eines Servers bis zum Neustart der App gesperrt blieb
+- Bibliothek wird direkt nach dem Verbinden eines Servers automatisch neu geladen und geöffnet
+- Manuelle Schaltfläche zum Neuladen in der Bibliothek hinzugefügt
